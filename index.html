@@ -1,0 +1,1465 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>证件照换底 · 浏览器本地纯前端版</title>
+  <script src="./vendor/ort/ort.wasm.min.js"></script>
+  <style>
+    :root {
+      --bg: #f6f7f9;
+      --surface: #ffffff;
+      --surface-subtle: #f1f3f6;
+      --border: #e5e8ee;
+      --border-strong: #cfd6e0;
+      --text: #161a23;
+      --text-secondary: #5e6678;
+      --text-muted: #8c95a6;
+      --accent: #2563eb;
+      --radius-lg: 20px;
+      --radius-md: 12px;
+      --radius-sm: 9px;
+      --shadow-card: 0 8px 30px rgba(17, 24, 39, 0.05), 0 1px 2px rgba(17, 24, 39, 0.04);
+      --shadow-photo: 0 16px 40px rgba(15, 23, 42, 0.12);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      height: 100%;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    body {
+      display: flex;
+      flex-direction: column;
+      min-height: 100vh;
+    }
+
+    .drag-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      background: rgba(37, 99, 235, 0.08);
+      backdrop-filter: blur(6px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      pointer-events: none;
+    }
+    .drag-overlay.active { display: flex; }
+    .drag-overlay-box {
+      padding: 28px 44px;
+      background: rgba(255, 255, 255, 0.96);
+      border: 2px dashed var(--accent);
+      border-radius: var(--radius-lg);
+      font-size: 17px;
+      font-weight: 600;
+      color: var(--accent);
+      box-shadow: var(--shadow-card);
+    }
+
+    header {
+      width: 100%;
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 22px 24px 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .brand-dot {
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      background: linear-gradient(135deg, #418dd9 0%, #418dd9 48%, #98000f 52%, #98000f 100%);
+      box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.06);
+      flex-shrink: 0;
+    }
+
+    .brand h1 {
+      font-size: 16px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+    }
+
+    .brand-sub {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-left: 4px;
+      font-weight: 400;
+    }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 11px;
+      border-radius: 999px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      font-size: 12px;
+      color: var(--text-secondary);
+      white-space: nowrap;
+    }
+
+    .status-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #10b981;
+    }
+
+    main {
+      flex: 1;
+      width: 100%;
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 12px 24px 36px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .dropzone {
+      width: 100%;
+      max-width: 600px;
+      min-height: 380px;
+      background: var(--surface);
+      border: 1.5px dashed var(--border-strong);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-card);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 44px 32px;
+      cursor: pointer;
+      transition: border-color 0.2s ease, background-color 0.2s ease;
+    }
+
+    .dropzone:hover, .dropzone.dragover {
+      border-color: var(--accent);
+      background: #fafcff;
+    }
+
+    .dropzone-icon {
+      width: 58px;
+      height: 58px;
+      border-radius: 16px;
+      background: #eef4ff;
+      color: var(--accent);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 18px;
+    }
+
+    .dropzone h2 {
+      font-size: 19px;
+      font-weight: 600;
+      margin-bottom: 8px;
+    }
+
+    .dropzone p {
+      font-size: 13.5px;
+      color: var(--text-secondary);
+      line-height: 1.65;
+      max-width: 390px;
+      margin-bottom: 22px;
+    }
+
+    .btn-primary {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      height: 42px;
+      padding: 0 22px;
+      border: none;
+      border-radius: var(--radius-sm);
+      background: var(--text);
+      color: #fff;
+      font-size: 14px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background-color 0.15s ease, transform 0.1s ease;
+    }
+
+    .btn-primary:hover { background: #2c3345; }
+    .btn-primary:active { transform: scale(0.98); }
+
+    .btn-secondary {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      height: 42px;
+      padding: 0 18px;
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-sm);
+      background: var(--surface);
+      color: var(--text);
+      font-size: 14px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: border-color 0.15s ease, background-color 0.15s ease;
+    }
+
+    .btn-secondary:hover {
+      border-color: var(--text-muted);
+      background: var(--surface-subtle);
+    }
+
+    .dropzone-tags {
+      margin-top: 24px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 8px;
+    }
+
+    .tag {
+      font-size: 12px;
+      color: var(--text-muted);
+      background: var(--surface-subtle);
+      padding: 4px 10px;
+      border-radius: 999px;
+    }
+
+    /* Workbench */
+    .workbench {
+      display: none;
+      width: 100%;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-card);
+      overflow: hidden;
+      grid-template-columns: minmax(0, 1.25fr) 320px;
+    }
+    .workbench.active { display: grid; }
+
+    .stage-panel {
+      position: relative;
+      background:
+        radial-gradient(circle at 1px 1px, #e3e7ef 1px, transparent 0) 0 0 / 18px 18px,
+        #f8f9fb;
+      padding: 32px;
+      min-height: 520px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .photo-frame {
+      position: relative;
+      display: inline-flex;
+      border-radius: 10px;
+      overflow: hidden;
+      box-shadow: var(--shadow-photo);
+      transition: background-color 0.12s ease;
+      max-width: 100%;
+      max-height: 450px;
+      background-color: #418dd9;
+      outline: 1px solid rgba(15, 23, 42, 0.08);
+      touch-action: none;
+    }
+
+    .photo-frame.crop-mode {
+      display: block;
+      cursor: grab;
+    }
+
+    .photo-frame.crop-mode.dragging {
+      cursor: grabbing;
+    }
+
+    .photo-frame img {
+      display: block;
+      max-width: 100%;
+      max-height: 450px;
+      width: auto;
+      height: auto;
+      object-fit: contain;
+      user-select: none;
+      -webkit-user-drag: none;
+    }
+
+    .photo-frame.crop-mode img {
+      position: absolute;
+      max-width: none;
+      max-height: none;
+      object-fit: fill;
+    }
+
+    #originalImg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      opacity: 0;
+      transition: opacity 0.15s ease;
+      pointer-events: none;
+    }
+
+    .photo-frame.crop-mode #originalImg {
+      inset: auto;
+      object-fit: fill;
+    }
+
+    .photo-frame.show-original #originalImg { opacity: 1; }
+
+    .crop-bar {
+      display: none;
+      margin-top: 14px;
+      padding: 8px 14px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.94);
+      border: 1px solid var(--border);
+      align-items: center;
+      gap: 10px;
+      font-size: 12px;
+      color: var(--text-secondary);
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+
+    .crop-bar.active { display: inline-flex; }
+
+    .crop-bar input[type="range"] {
+      width: 112px;
+      accent-color: var(--text);
+      cursor: pointer;
+    }
+
+    .crop-reset-btn {
+      border: none;
+      background: var(--surface-subtle);
+      color: var(--text);
+      font-size: 12px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      cursor: pointer;
+    }
+    .crop-reset-btn:hover { background: var(--border); }
+
+    .dim-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 7px;
+    }
+
+    .dim-btn {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      padding: 8px 4px;
+      border-radius: var(--radius-sm);
+      border: 1.5px solid var(--border);
+      background: var(--surface);
+      cursor: pointer;
+      transition: all 0.14s ease;
+    }
+
+    .dim-btn:hover {
+      border-color: var(--border-strong);
+      background: var(--surface-subtle);
+    }
+
+    .dim-btn.active {
+      border-color: var(--text);
+      background: #f8fafc;
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
+    }
+
+    .dim-name {
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--text);
+    }
+
+    .dim-px {
+      font-size: 10.5px;
+      color: var(--text-muted);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+
+    .stage-toolbar {
+      margin-top: 18px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+
+    .compare-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 34px;
+      padding: 0 14px;
+      border-radius: 999px;
+      border: 1px solid var(--border-strong);
+      background: rgba(255, 255, 255, 0.92);
+      color: var(--text-secondary);
+      font-size: 12.5px;
+      font-weight: 500;
+      cursor: pointer;
+      user-select: none;
+      transition: all 0.15s ease;
+    }
+
+    .compare-btn:hover { color: var(--text); border-color: var(--text-muted); }
+    .compare-btn.active {
+      background: var(--text);
+      color: #fff;
+      border-color: var(--text);
+    }
+
+    .meta-badge {
+      font-size: 12px;
+      color: var(--text-muted);
+      padding: 0 6px;
+    }
+
+    .control-panel {
+      border-left: 1px solid var(--border);
+      padding: 26px 24px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 24px;
+      background: var(--surface);
+    }
+
+    .section-title {
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      margin-bottom: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .kbd-hint {
+      font-size: 11px;
+      font-weight: 400;
+      color: var(--text-muted);
+    }
+
+    .color-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+    }
+
+    .color-btn {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      padding: 14px 8px 12px;
+      border-radius: var(--radius-md);
+      border: 1.5px solid var(--border);
+      background: var(--surface);
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .color-btn:hover {
+      border-color: var(--border-strong);
+      transform: translateY(-1px);
+    }
+
+    .color-btn.active {
+      border-color: var(--text);
+      background: #f8fafc;
+      box-shadow: 0 2px 10px rgba(15, 23, 42, 0.06);
+    }
+
+    .swatch {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.12);
+    }
+
+    .color-name {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text);
+    }
+
+    .color-hex {
+      font-size: 11px;
+      color: var(--text-muted);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+
+    .extra-colors {
+      margin-top: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 12px;
+      border-radius: var(--radius-sm);
+      background: var(--surface-subtle);
+    }
+
+    .extra-label {
+      font-size: 12.5px;
+      color: var(--text-secondary);
+    }
+
+    .mini-swatch-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .mini-swatch {
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      border: 2px solid #fff;
+      box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.16);
+      cursor: pointer;
+      transition: transform 0.12s ease;
+    }
+    .mini-swatch:hover { transform: scale(1.1); }
+    .mini-swatch.active { box-shadow: 0 0 0 2px var(--text); }
+
+    .custom-picker-wrap {
+      position: relative;
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      overflow: hidden;
+      border: 2px solid #fff;
+      box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.16);
+      cursor: pointer;
+      background: conic-gradient(red, yellow, lime, aqua, blue, magenta, red);
+    }
+
+    #customColorInput {
+      position: absolute;
+      inset: -6px;
+      width: 36px;
+      height: 36px;
+      opacity: 0;
+      cursor: pointer;
+    }
+
+    .download-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .download-stack .btn-primary,
+    .download-stack .btn-secondary {
+      width: 100%;
+    }
+
+    .size-quick-box { padding-top: 6px; }
+
+    .size-quick-label {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-bottom: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .size-pill-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 7px;
+    }
+
+    .size-pill {
+      height: 32px;
+      border-radius: 8px;
+      border: 1px solid var(--border-strong);
+      background: var(--surface-subtle);
+      color: var(--text-secondary);
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.14s ease;
+    }
+
+    .size-pill:hover {
+      border-color: var(--text);
+      background: var(--surface);
+      color: var(--text);
+    }
+
+    .size-pill:active { transform: scale(0.97); }
+
+    .replace-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-top: 10px;
+      border-top: 1px solid var(--border);
+    }
+
+    .text-btn {
+      border: none;
+      background: none;
+      color: var(--text-secondary);
+      font-size: 13px;
+      cursor: pointer;
+      padding: 4px 0;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .text-btn:hover { color: var(--text); }
+
+    /* Loading overlay */
+    .loading-mask {
+      position: fixed;
+      inset: 0;
+      z-index: 90;
+      background: rgba(246, 247, 249, 0.8);
+      backdrop-filter: blur(5px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    .loading-mask.active { display: flex; }
+
+    .loading-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 24px 28px;
+      box-shadow: var(--shadow-card);
+      width: 100%;
+      max-width: 380px;
+    }
+
+    .loading-row {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .spinner {
+      width: 24px;
+      height: 24px;
+      border: 2.5px solid var(--border-strong);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin 0.75s linear infinite;
+      flex-shrink: 0;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .loading-text strong {
+      display: block;
+      font-size: 14.5px;
+      margin-bottom: 3px;
+    }
+    .loading-text span {
+      font-size: 12.5px;
+      color: var(--text-muted);
+    }
+
+    .progress-track {
+      margin-top: 14px;
+      height: 6px;
+      border-radius: 999px;
+      background: var(--surface-subtle);
+      overflow: hidden;
+      display: none;
+    }
+    .progress-track.active { display: block; }
+    .progress-bar {
+      height: 100%;
+      width: 0%;
+      background: var(--accent);
+      border-radius: 999px;
+      transition: width 0.15s ease;
+    }
+
+    /* Fallback Save Confirmation Modal (for browsers without showSaveFilePicker) */
+    .modal-mask {
+      position: fixed;
+      inset: 0;
+      z-index: 110;
+      background: rgba(15, 23, 42, 0.35);
+      backdrop-filter: blur(4px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    .modal-mask.active { display: flex; }
+    .modal-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-card);
+      width: 100%;
+      max-width: 400px;
+      padding: 24px;
+    }
+    .modal-card h3 {
+      font-size: 16px;
+      margin-bottom: 6px;
+    }
+    .modal-sub {
+      font-size: 12.5px;
+      color: var(--text-secondary);
+      margin-bottom: 16px;
+      line-height: 1.5;
+    }
+    .modal-field label {
+      display: block;
+      font-size: 12px;
+      color: var(--text-secondary);
+      margin-bottom: 6px;
+    }
+    .modal-field input {
+      width: 100%;
+      height: 40px;
+      padding: 0 12px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-strong);
+      font-size: 14px;
+      outline: none;
+    }
+    .modal-field input:focus { border-color: var(--accent); }
+    .modal-meta {
+      margin-top: 10px;
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+    .modal-actions {
+      margin-top: 20px;
+      display: flex;
+      justify-content: flex-end;
+      gap: 10px;
+    }
+
+    .toast {
+      position: fixed;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%) translateY(16px);
+      background: #181c24;
+      color: #fff;
+      padding: 10px 18px;
+      border-radius: 999px;
+      font-size: 13px;
+      opacity: 0;
+      pointer-events: none;
+      transition: all 0.2s ease;
+      z-index: 120;
+      max-width: 90vw;
+      text-align: center;
+    }
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    @media (max-width: 780px) {
+      .workbench { grid-template-columns: 1fr; }
+      .control-panel { border-left: none; border-top: 1px solid var(--border); }
+      .stage-panel { min-height: 360px; padding: 20px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="drag-overlay" id="dragOverlay">
+    <div class="drag-overlay-box">松开鼠标，立即开始浏览器本地抠图换底</div>
+  </div>
+
+  <div class="loading-mask" id="loadingMask">
+    <div class="loading-card">
+      <div class="loading-row">
+        <div class="spinner"></div>
+        <div class="loading-text">
+          <strong id="loadingTitle">正在浏览器本地抠图…</strong>
+          <span id="loadingSub">首次打开需加载一次模型，之后自动缓存</span>
+        </div>
+      </div>
+      <div class="progress-track" id="progressTrack">
+        <div class="progress-bar" id="progressBar"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-mask" id="saveModal">
+    <div class="modal-card">
+      <h3>确认保存照片</h3>
+      <p class="modal-sub">当前浏览器不支持直接弹出系统文件夹窗口，请确认文件名后点击保存（可在浏览器下载设置中开启「下载前询问保存位置」）。</p>
+      <div class="modal-field">
+        <label for="saveNameInput">保存文件名</label>
+        <input type="text" id="saveNameInput" />
+      </div>
+      <div class="modal-meta" id="saveMetaText"></div>
+      <div class="modal-actions">
+        <button class="btn-secondary" type="button" id="cancelSaveBtn">取消</button>
+        <button class="btn-primary" type="button" id="confirmSaveBtn">确认保存</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <header>
+    <div class="brand">
+      <div class="brand-dot" aria-hidden="true"></div>
+      <h1>证件照换底 <span class="brand-sub">纯浏览器本地处理</span></h1>
+    </div>
+    <div class="status-pill">
+      <span class="status-dot"></span>
+      <span id="statusText">隐私安全 · 照片不上传</span>
+    </div>
+  </header>
+
+  <main>
+    <input type="file" id="fileInput" accept="image/png,image/jpeg,image/webp,image/bmp" hidden />
+
+    <section class="dropzone" id="dropzone" tabindex="0" role="button" aria-label="上传照片">
+      <div class="dropzone-icon">
+        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+          <polyline points="17 8 12 3 7 8"/>
+          <line x1="12" y1="3" x2="12" y2="15"/>
+        </svg>
+      </div>
+      <h2>拖拽照片到这里，一键换底色</h2>
+      <p>支持任意背景人像照片，所有抠图与换底均在你的浏览器本地完成，照片绝不上传服务器。支持点击选图或 Ctrl+V 粘贴。</p>
+      <button class="btn-primary" type="button" id="pickBtn">选择照片</button>
+      <div class="dropzone-tags">
+        <span class="tag">任意背景抠图</span>
+        <span class="tag">蓝 / 红 / 白 一键切换</span>
+        <span class="tag">30KB–1MB 快捷导出</span>
+        <span class="tag">照片不上传服务器</span>
+      </div>
+    </section>
+
+    <section class="workbench" id="workbench">
+      <div class="stage-panel">
+        <div class="photo-frame" id="photoFrame">
+          <img id="cutoutImg" alt="换底预览" />
+          <img id="originalImg" alt="原图" />
+        </div>
+        <div class="crop-bar" id="cropBar">
+          <span>缩放</span>
+          <input type="range" id="zoomSlider" min="60" max="220" value="100" step="1" />
+          <span id="zoomVal">100%</span>
+          <button class="crop-reset-btn" type="button" id="resetCropBtn">重置构图</button>
+          <span style="color: var(--text-muted);">拖拽可微调位置</span>
+        </div>
+        <div class="stage-toolbar">
+          <button class="compare-btn" type="button" id="compareBtn" title="按住查看原图">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
+              <circle cx="12" cy="12" r="3"/>
+            </svg>
+            <span id="compareLabel">按住对比原图</span>
+          </button>
+          <span class="meta-badge" id="metaBadge"></span>
+        </div>
+      </div>
+
+      <aside class="control-panel">
+        <div>
+          <div class="section-title">
+            <span>一键切换底色</span>
+          </div>
+
+          <div class="color-grid">
+            <button class="color-btn active" type="button" data-color="#418DD9">
+              <span class="swatch" style="background: #418DD9;"></span>
+              <span class="color-name">蓝底</span>
+              <span class="color-hex">#418DD9</span>
+            </button>
+            <button class="color-btn" type="button" data-color="#98000F">
+              <span class="swatch" style="background: #98000F;"></span>
+              <span class="color-name">红底</span>
+              <span class="color-hex">#98000F</span>
+            </button>
+            <button class="color-btn" type="button" data-color="#FFFFFF">
+              <span class="swatch" style="background: #FFFFFF;"></span>
+              <span class="color-name">白底</span>
+              <span class="color-hex">#FFFFFF</span>
+            </button>
+          </div>
+
+          <div class="extra-colors">
+            <span class="extra-label">更多 / 自定义</span>
+            <div class="mini-swatch-row">
+              <button class="mini-swatch" type="button" data-color="#63B8FF" title="浅蓝 #63B8FF" style="background: #63B8FF;"></button>
+              <button class="mini-swatch" type="button" data-color="#D9001B" title="亮红 #D9001B" style="background: #D9001B;"></button>
+              <button class="mini-swatch" type="button" data-color="#E5E9F0" title="浅灰 #E5E9F0" style="background: #E5E9F0;"></button>
+              <label class="custom-picker-wrap" title="自定义任意颜色">
+                <input type="color" id="customColorInput" value="#418DD9" />
+              </label>
+            </div>
+          </div>
+
+          <div style="margin-top: 18px;">
+            <div class="section-title">
+              <span>证件照尺寸裁剪</span>
+            </div>
+            <div class="dim-grid" id="dimGrid">
+              <button class="dim-btn active" type="button" data-preset="original" data-label="原图" data-w="0" data-h="0">
+                <span class="dim-name">原图</span>
+                <span class="dim-px">不裁剪</span>
+              </button>
+              <button class="dim-btn" type="button" data-preset="1inch" data-label="一寸" data-w="295" data-h="413">
+                <span class="dim-name">一寸</span>
+                <span class="dim-px">295×413</span>
+              </button>
+              <button class="dim-btn" type="button" data-preset="small_1inch" data-label="小一寸" data-w="260" data-h="378">
+                <span class="dim-name">小一寸</span>
+                <span class="dim-px">260×378</span>
+              </button>
+              <button class="dim-btn" type="button" data-preset="large_1inch" data-label="大一寸" data-w="390" data-h="567">
+                <span class="dim-name">大一寸</span>
+                <span class="dim-px">390×567</span>
+              </button>
+              <button class="dim-btn" type="button" data-preset="2inch" data-label="二寸" data-w="413" data-h="579">
+                <span class="dim-name">二寸</span>
+                <span class="dim-px">413×579</span>
+              </button>
+              <button class="dim-btn" type="button" data-preset="small_2inch" data-label="小二寸" data-w="413" data-h="531">
+                <span class="dim-name">小二寸</span>
+                <span class="dim-px">413×531</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="download-stack">
+          <div class="section-title" style="margin-bottom: 4px;">
+            <span>导出成品</span>
+            <span class="kbd-hint" id="currentColorHex">#418DD9</span>
+          </div>
+          <button class="btn-primary" type="button" id="downloadPngBtn">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+              <polyline points="7 10 12 15 17 10"/>
+              <line x1="12" y1="15" x2="12" y2="3"/>
+            </svg>
+            下载无损 PNG
+          </button>
+          <button class="btn-secondary" type="button" id="downloadJpgBtn">
+            下载高清 JPG
+          </button>
+
+          <div class="size-quick-box">
+            <div class="size-quick-label">
+              <span>按大小快捷导出 JPG</span>
+            </div>
+            <div class="size-pill-grid" id="sizeQuickGrid">
+              <button class="size-pill" type="button" data-max-kb="30" title="选择保存位置并导出不超过 30KB 的 JPG">≤ 30KB</button>
+              <button class="size-pill" type="button" data-max-kb="100" title="选择保存位置并导出不超过 100KB 的 JPG">≤ 100KB</button>
+              <button class="size-pill" type="button" data-max-kb="200" title="选择保存位置并导出不超过 200KB 的 JPG">≤ 200KB</button>
+              <button class="size-pill" type="button" data-max-kb="300" title="选择保存位置并导出不超过 300KB 的 JPG">≤ 300KB</button>
+              <button class="size-pill" type="button" data-max-kb="500" title="选择保存位置并导出不超过 500KB 的 JPG">≤ 500KB</button>
+              <button class="size-pill" type="button" data-max-kb="1024" title="选择保存位置并导出不超过 1MB 的 JPG">≤ 1MB</button>
+            </div>
+          </div>
+
+          <div class="replace-row">
+            <button class="text-btn" type="button" id="reuploadBtn">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="23 4 23 10 17 10"/>
+                <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/>
+              </svg>
+              换一张照片
+            </button>
+          </div>
+        </div>
+      </aside>
+    </section>
+  </main>
+
+  <script type="module">
+    import { processPortraitFile, exportResultBlob, computeSmartCrop } from "./matting.js";
+
+    const COLOR_LABELS = {
+      "418DD9": "蓝底",
+      "98000F": "红底",
+      "FFFFFF": "白底",
+      "63B8FF": "浅蓝底",
+      "D9001B": "亮红底",
+    };
+
+    const state = {
+      result: null,
+      color: "#418DD9",
+      crop: { preset: "original", label: "原图", targetW: 0, targetH: 0, zoom: 1.0, panX: 0.0, panY: 0.0 },
+      saving: false,
+      pendingFallbackBlob: null,
+    };
+
+    const $ = (id) => document.getElementById(id);
+    const fileInput = $("fileInput");
+    const dropzone = $("dropzone");
+    const workbench = $("workbench");
+    const dragOverlay = $("dragOverlay");
+    const loadingMask = $("loadingMask");
+    const loadingTitle = $("loadingTitle");
+    const loadingSub = $("loadingSub");
+    const progressTrack = $("progressTrack");
+    const progressBar = $("progressBar");
+    const photoFrame = $("photoFrame");
+    const cutoutImg = $("cutoutImg");
+    const originalImg = $("originalImg");
+    const cropBar = $("cropBar");
+    const zoomSlider = $("zoomSlider");
+    const zoomVal = $("zoomVal");
+    const compareBtn = $("compareBtn");
+    const compareLabel = $("compareLabel");
+    const metaBadge = $("metaBadge");
+    const currentColorHex = $("currentColorHex");
+    const customColorInput = $("customColorInput");
+    const statusText = $("statusText");
+    const toastEl = $("toast");
+    const saveModal = $("saveModal");
+    const saveNameInput = $("saveNameInput");
+    const saveMetaText = $("saveMetaText");
+
+    let toastTimer = null;
+    function showToast(msg) {
+      toastEl.textContent = msg;
+      toastEl.classList.add("show");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toastEl.classList.remove("show"), 2800);
+    }
+
+    function setColor(hex) {
+      const normalized = hex.toUpperCase();
+      state.color = normalized;
+      photoFrame.style.backgroundColor = normalized;
+      currentColorHex.textContent = normalized;
+      customColorInput.value = normalized;
+      document.querySelectorAll(".color-btn, .mini-swatch").forEach((el) => {
+        el.classList.toggle("active", el.dataset.color.toUpperCase() === normalized);
+      });
+    }
+
+    function updateMetaBadge() {
+      if (!state.result) return;
+      const { targetW, targetH, label } = state.crop;
+      if (targetW && targetH) {
+        metaBadge.textContent = `${label} · ${targetW} × ${targetH} px (300 DPI)`;
+      } else {
+        metaBadge.textContent = `${state.result.width} × ${state.result.height} · ${(state.result.processMs / 1000).toFixed(2)}s`;
+      }
+    }
+
+    function applyCropLayout() {
+      if (!state.result) return;
+      const { targetW, targetH, zoom, panX, panY } = state.crop;
+      const isCrop = Boolean(targetW && targetH);
+
+      photoFrame.classList.toggle("crop-mode", isCrop);
+      cropBar.classList.toggle("active", isCrop);
+
+      if (!isCrop) {
+        photoFrame.style.width = "";
+        photoFrame.style.height = "";
+        [cutoutImg, originalImg].forEach((img) => {
+          img.style.width = "";
+          img.style.height = "";
+          img.style.left = "";
+          img.style.top = "";
+        });
+        updateMetaBadge();
+        return;
+      }
+
+      // Compute clean display box matching target aspect ratio
+      const maxH = 440;
+      const maxW = 360;
+      const ratio = targetW / targetH;
+      let frameH = maxH;
+      let frameW = frameH * ratio;
+      if (frameW > maxW) {
+        frameW = maxW;
+        frameH = frameW / ratio;
+      }
+      photoFrame.style.width = `${Math.round(frameW)}px`;
+      photoFrame.style.height = `${Math.round(frameH)}px`;
+
+      const srcW = state.result.width;
+      const srcH = state.result.height;
+      const baseScale = Math.max(targetW / srcW, targetH / srcH);
+      const scale = baseScale * zoom;
+      const drawW = srcW * scale;
+      const drawH = srcH * scale;
+      const leftPct = (((targetW - drawW) * 0.5 + panX * targetW) / targetW) * 100;
+      const topPct = (((targetH - drawH) * 0.5 + panY * targetH) / targetH) * 100;
+      const widthPct = (drawW / targetW) * 100;
+      const heightPct = (drawH / targetH) * 100;
+
+      [cutoutImg, originalImg].forEach((img) => {
+        img.style.width = `${widthPct}%`;
+        img.style.height = `${heightPct}%`;
+        img.style.left = `${leftPct}%`;
+        img.style.top = `${topPct}%`;
+      });
+
+      zoomSlider.value = String(Math.round(zoom * 100));
+      zoomVal.textContent = `${Math.round(zoom * 100)}%`;
+      updateMetaBadge();
+    }
+
+    function selectCropPreset(preset, label, targetW, targetH) {
+      state.crop.preset = preset;
+      state.crop.label = label;
+      state.crop.targetW = targetW;
+      state.crop.targetH = targetH;
+
+      if (state.result && targetW && targetH) {
+        const smart = computeSmartCrop(state.result.width, state.result.height, targetW, targetH, state.result.bbox);
+        state.crop.zoom = smart.zoom;
+        state.crop.panX = smart.panX;
+        state.crop.panY = smart.panY;
+      } else {
+        state.crop.zoom = 1.0;
+        state.crop.panX = 0.0;
+        state.crop.panY = 0.0;
+      }
+
+      document.querySelectorAll(".dim-btn").forEach((btn) => {
+        btn.classList.toggle("active", btn.dataset.preset === preset);
+      });
+      applyCropLayout();
+    }
+
+    function buildSuggestedFilename(fmt, maxKb) {
+      const hex = state.color.replace("#", "").toUpperCase();
+      const colorLabel = COLOR_LABELS[hex] || `#${hex}`;
+      const dimSuffix = state.crop.targetW ? `_${state.crop.label}` : "";
+      const sizeSuffix = maxKb ? `_${maxKb}KB` : "";
+      const ext = fmt === "png" ? "png" : "jpg";
+      const stem = state.result?.filenameStem || "证件照";
+      return `${stem}_${colorLabel}${dimSuffix}${sizeSuffix}.${ext}`;
+    }
+
+    async function handleFile(file) {
+      if (!file || !file.type.startsWith("image/")) {
+        showToast("请选择常见图片格式（JPG / PNG / WebP）");
+        return;
+      }
+
+      loadingTitle.textContent = "正在浏览器本地抠图…";
+      loadingSub.textContent = "首次运行需加载约 25MB 模型，之后自动缓存";
+      progressTrack.classList.remove("active");
+      progressBar.style.width = "0%";
+      loadingMask.classList.add("active");
+
+      try {
+        const result = await processPortraitFile(file, (p) => {
+          if (p.stage === "download") {
+            const pct = Math.min(100, Math.round((p.loaded / Math.max(1, p.total)) * 100));
+            const mbLoaded = (p.loaded / 1024 / 1024).toFixed(1);
+            const mbTotal = (p.total / 1024 / 1024).toFixed(1);
+            loadingTitle.textContent = "首次加载本地人像模型…";
+            loadingSub.textContent = `已下载 ${mbLoaded} / ${mbTotal} MB（仅首次需要，后续秒开）`;
+            progressTrack.classList.add("active");
+            progressBar.style.width = `${pct}%`;
+          } else if (p.stage === "cache") {
+            loadingTitle.textContent = "正在从浏览器缓存加载模型…";
+            loadingSub.textContent = "离线秒开，照片不会上传";
+          } else if (p.stage === "init") {
+            loadingTitle.textContent = "正在初始化本地抠图引擎…";
+            loadingSub.textContent = "马上开始识别发丝与轮廓";
+            progressTrack.classList.remove("active");
+          } else if (p.stage === "infer") {
+            loadingTitle.textContent = "正在精细识别人像轮廓…";
+            loadingSub.textContent = "全程在你的浏览器本地计算";
+          } else if (p.stage === "decontaminate") {
+            loadingTitle.textContent = "正在边缘去污与色彩锁定…";
+            loadingSub.textContent = "去除发丝杂色边，保持原肤色不变";
+          }
+        });
+
+        // Clean up previous object URLs
+        if (state.result) {
+          URL.revokeObjectURL(state.result.cutoutUrl);
+          URL.revokeObjectURL(state.result.originalUrl);
+        }
+        state.result = result;
+
+        await Promise.all([
+          new Promise((resolve, reject) => {
+            cutoutImg.onload = resolve;
+            cutoutImg.onerror = reject;
+            cutoutImg.src = result.cutoutUrl;
+          }),
+          new Promise((resolve) => {
+            originalImg.onload = resolve;
+            originalImg.onerror = resolve;
+            originalImg.src = result.originalUrl;
+          }),
+        ]);
+
+        dropzone.style.display = "none";
+        workbench.classList.add("active");
+        setColor(state.color);
+        selectCropPreset(state.crop.preset, state.crop.label, state.crop.targetW, state.crop.targetH);
+        statusText.textContent = "本地引擎就绪 · 隐私安全";
+        showToast("抠图完成，可一键切换底色与一寸/二寸尺寸");
+      } catch (err) {
+        console.error(err);
+        showToast(err.message || "处理出错，请刷新页面重试");
+      } finally {
+        loadingMask.classList.remove("active");
+        fileInput.value = "";
+      }
+    }
+
+    async function handleExport(fmt, maxKb = null) {
+      if (!state.result || state.saving) return;
+      state.saving = true;
+
+      const suggestedName = buildSuggestedFilename(fmt, maxKb);
+      const isPng = fmt === "png";
+      const cropSpec = state.crop.targetW ? { ...state.crop } : null;
+
+      try {
+        // 1. Prefer File System Access API (must be called synchronously inside user click)
+        if (typeof window.showSaveFilePicker === "function") {
+          try {
+            const handle = await window.showSaveFilePicker({
+              suggestedName,
+              types: [
+                isPng
+                  ? { description: "PNG 无损图片", accept: { "image/png": [".png"] } }
+                  : { description: "JPG 高清图片", accept: { "image/jpeg": [".jpg", ".jpeg"] } },
+              ],
+            });
+
+            showToast("正在生成并保存到所选位置…");
+            const { blob, width, height } = await exportResultBlob(state.result, state.color, fmt, maxKb, cropSpec);
+            const writable = await handle.createWritable();
+            await writable.write(blob);
+            await writable.close();
+
+            showToast(`已保存：${handle.name}（${(blob.size / 1024).toFixed(1)} KB · ${width}×${height}）`);
+            return;
+          } catch (pickerErr) {
+            if (pickerErr && pickerErr.name === "AbortError") {
+              return;
+            }
+          }
+        }
+
+        // 2. Fallback for Firefox / Safari / mobile: show Save Confirmation modal (no silent download)
+        showToast("正在准备导出文件…");
+        const { blob, width, height } = await exportResultBlob(state.result, state.color, fmt, maxKb, cropSpec);
+        state.pendingFallbackBlob = blob;
+        saveNameInput.value = suggestedName;
+        saveMetaText.textContent = `输出规格：${width} × ${height} 像素 · 文件大小 ${(blob.size / 1024).toFixed(1)} KB`;
+        saveModal.classList.add("active");
+      } catch (err) {
+        console.error(err);
+        showToast(err.message || "导出失败，请重试");
+      } finally {
+        state.saving = false;
+      }
+    }
+
+    function closeSaveModal() {
+      saveModal.classList.remove("active");
+      state.pendingFallbackBlob = null;
+    }
+
+    $("cancelSaveBtn").addEventListener("click", closeSaveModal);
+    saveModal.addEventListener("click", (e) => {
+      if (e.target === saveModal) closeSaveModal();
+    });
+    $("confirmSaveBtn").addEventListener("click", () => {
+      if (!state.pendingFallbackBlob) return;
+      const filename = saveNameInput.value.trim() || "证件照.jpg";
+      const url = URL.createObjectURL(state.pendingFallbackBlob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
+      showToast(`已导出：${filename}`);
+      closeSaveModal();
+    });
+
+    // Upload triggers
+    $("pickBtn").addEventListener("click", (e) => {
+      e.stopPropagation();
+      fileInput.click();
+    });
+    dropzone.addEventListener("click", () => fileInput.click());
+    $("reuploadBtn").addEventListener("click", () => fileInput.click());
+    fileInput.addEventListener("change", (e) => {
+      if (e.target.files && e.target.files[0]) handleFile(e.target.files[0]);
+    });
+
+    // Global drag-and-drop
+    let dragDepth = 0;
+    window.addEventListener("dragenter", (e) => {
+      if (!e.dataTransfer || !Array.from(e.dataTransfer.types).includes("Files")) return;
+      e.preventDefault();
+      dragDepth++;
+      dragOverlay.classList.add("active");
+    });
+    window.addEventListener("dragover", (e) => e.preventDefault());
+    window.addEventListener("dragleave", (e) => {
+      e.preventDefault();
+      dragDepth = Math.max(0, dragDepth - 1);
+      if (dragDepth === 0) dragOverlay.classList.remove("active");
+    });
+    window.addEventListener("drop", (e) => {
+      e.preventDefault();
+      dragDepth = 0;
+      dragOverlay.classList.remove("active");
+      const file = e.dataTransfer?.files?.[0];
+      if (file) handleFile(file);
+    });
+
+    // Clipboard paste
+    window.addEventListener("paste", (e) => {
+      const items = e.clipboardData?.items;
+      if (!items) return;
+      for (const item of items) {
+        if (item.type.startsWith("image/")) {
+          const file = item.getAsFile();
+          if (file) handleFile(file);
+          break;
+        }
+      }
+    });
+
+    // Color switching
+    document.querySelectorAll(".color-btn, .mini-swatch").forEach((btn) => {
+      btn.addEventListener("click", () => setColor(btn.dataset.color));
+    });
+    customColorInput.addEventListener("input", (e) => setColor(e.target.value));
+
+    // Size crop switching & interactive pan/zoom
+    document.querySelectorAll(".dim-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        selectCropPreset(
+          btn.dataset.preset,
+          btn.dataset.label,
+          Number(btn.dataset.w),
+          Number(btn.dataset.h)
+        );
+      });
+    });
+
+    zoomSlider.addEventListener("input", (e) => {
+      state.crop.zoom = Number(e.target.value) / 100;
+      applyCropLayout();
+    });
+
+    $("resetCropBtn").addEventListener("click", () => {
+      selectCropPreset(state.crop.preset, state.crop.label, state.crop.targetW, state.crop.targetH);
+    });
+
+    let dragStart = null;
+    photoFrame.addEventListener("pointerdown", (e) => {
+      if (!state.crop.targetW) return;
+      e.preventDefault();
+      photoFrame.setPointerCapture(e.pointerId);
+      photoFrame.classList.add("dragging");
+      dragStart = {
+        x: e.clientX,
+        y: e.clientY,
+        panX: state.crop.panX,
+        panY: state.crop.panY,
+      };
+    });
+    photoFrame.addEventListener("pointermove", (e) => {
+      if (!dragStart) return;
+      const rect = photoFrame.getBoundingClientRect();
+      const dx = (e.clientX - dragStart.x) / Math.max(1, rect.width);
+      const dy = (e.clientY - dragStart.y) / Math.max(1, rect.height);
+      state.crop.panX = Math.max(-1.2, Math.min(1.2, dragStart.panX + dx));
+      state.crop.panY = Math.max(-1.2, Math.min(1.2, dragStart.panY + dy));
+      applyCropLayout();
+    });
+    const endDrag = () => {
+      dragStart = null;
+      photoFrame.classList.remove("dragging");
+    };
+    photoFrame.addEventListener("pointerup", endDrag);
+    photoFrame.addEventListener("pointercancel", endDrag);
+
+    photoFrame.addEventListener("wheel", (e) => {
+      if (!state.crop.targetW) return;
+      e.preventDefault();
+      const delta = e.deltaY < 0 ? 0.06 : -0.06;
+      state.crop.zoom = Math.max(0.6, Math.min(2.2, state.crop.zoom + delta));
+      applyCropLayout();
+    }, { passive: false });
+
+    // Keyboard shortcuts 1 / 2 / 3
+    window.addEventListener("keydown", (e) => {
+      if (!state.result || e.target.tagName === "INPUT") return;
+      if (e.key === "1") setColor("#418DD9");
+      else if (e.key === "2") setColor("#98000F");
+      else if (e.key === "3") setColor("#FFFFFF");
+    });
+
+    // Hold to compare original
+    const startCompare = () => {
+      photoFrame.classList.add("show-original");
+      compareBtn.classList.add("active");
+      compareLabel.textContent = "正在查看原图";
+    };
+    const endCompare = () => {
+      photoFrame.classList.remove("show-original");
+      compareBtn.classList.remove("active");
+      compareLabel.textContent = "按住对比原图";
+    };
+    compareBtn.addEventListener("pointerdown", startCompare);
+    window.addEventListener("pointerup", endCompare);
+    compareBtn.addEventListener("pointercancel", endCompare);
+
+    // Export buttons (all ask save location / confirm first)
+    $("downloadPngBtn").addEventListener("click", () => handleExport("png"));
+    $("downloadJpgBtn").addEventListener("click", () => handleExport("jpg"));
+    document.querySelectorAll(".size-pill").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const kb = Number(btn.dataset.maxKb);
+        if (kb > 0) handleExport("jpg", kb);
+      });
+    });
+  </script>
+</body>
+</html>
